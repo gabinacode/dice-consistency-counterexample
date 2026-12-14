@@ -1,0 +1,452 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[margin=28mm,top=27mm,bottom=26mm,headheight=15pt,headsep=12pt,footskip=24pt]{geometry}
+\usepackage{amsmath,amsthm}
+\usepackage{newtxtext,newtxmath}
+\IfFileExists{sourcesans.sty}{\usepackage[scaled=.92]{sourcesans}}%
+                          {\usepackage[scaled=.92]{sourcesanspro}}
+\usepackage{microtype,booktabs,xcolor,tikz,fancyhdr}
+\usepackage{hyperref}
+\definecolor{ink}{HTML}{183348}
+\definecolor{blue}{HTML}{095F70}
+\definecolor{rulegray}{HTML}{B2C2C8}
+\newcommand{\papertitle}{When Multi-Label Logistic Loss Fails for Dice}
+\newcommand{\authorname}{Gabin Bruniaux}
+\newcommand{\contact}{gabin.bruniaux@eurecom.fr}
+\hypersetup{pdftitle={\papertitle},pdfauthor={\authorname},
+  pdfsubject={Consistency of weighted logistic surrogates for instance-wise F1},
+  colorlinks=true,linkcolor=blue,citecolor=blue,urlcolor=blue}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\sffamily\small\color{ink}\papertitle}
+\fancyhead[R]{\sffamily\small\color{ink}\authorname}
+\fancyfoot[C]{\sffamily\small\thepage}
+\renewcommand{\headrule}{\color{rulegray}\hrule width\headwidth height .45pt}
+\fancypagestyle{first}{\fancyhead{}\renewcommand{\headrulewidth}{0pt}\renewcommand{\headrule}{}}
+\makeatletter
+\renewcommand{\section}{\@startsection{section}{1}{0pt}{-2.6ex plus -.5ex minus -.2ex}
+  {1.1ex plus .1ex}{\normalfont\large\sffamily\bfseries\color{ink}}}
+\makeatother
+\setlength{\parindent}{1.2em}
+\setlength{\parskip}{1.6pt}
+\renewcommand{\arraystretch}{1.20}
+\setlength{\abovedisplayskip}{7pt plus 2pt minus 1pt}
+\setlength{\belowdisplayskip}{7pt plus 2pt minus 1pt}
+\newtheoremstyle{result}{8pt}{4pt}{\itshape}{}{\sffamily\bfseries\color{ink}}{.}{.45em}{}
+\theoremstyle{result}
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{proposition}[theorem]{Proposition}
+\newcommand{\lead}[1]{\par\medskip\noindent\textbf{#1}\enspace}
+\newcommand{\E}{\mathbb E}
+\newcommand{\R}{\mathbb R}
+\newcommand{\Y}{\mathcal Y}
+\newcommand{\HH}{\mathcal H}
+\newcommand{\one}{\mathbf 1}
+\newcommand{\kl}{\operatorname{kl}}
+\newcommand{\dd}{\mathrm{d}}
+\newcommand{\pred}{\widehat A}
+\newcommand{\eps}{\varepsilon}
+\newcommand{\mmz}{\cite{mmz}}
+\newcommand{\mz}{\cite{mz}}
+\newcommand{\pair}[1]{\mathsf{#1}}
+\raggedbottom
+\begin{document}
+\thispagestyle{first}
+\begin{center}
+  {\fontsize{21}{24}\selectfont\bfseries\color{ink}\papertitle\par}
+  \vspace{9pt}
+  {\large\authorname\par}
+  \vspace{1pt}
+  {\small\sffamily\href{mailto:\contact}{\contact}\par}
+\end{center}
+\vspace{3pt}
+\begin{list}{}{\setlength{\leftmargin}{1.25em}\setlength{\rightmargin}{1.25em}}
+\item[]\small
+\textbf{Abstract.}
+We give a two-label distribution on which the weighted multi-label logistic losses
+of Mao, Mohri and Zhong (2024) and Mohri and Zhong (2026) have unique finite
+minimizers, yet both predictions incur excess instance-wise Dice loss of $1/27$.
+This contradicts the proposed consistency bounds for general costs in the
+logistic case. Because the softmax over label sets factorizes, the surrogate
+fits the marginals of a distribution over candidate predictions, while the
+Bayes action is a mode of that distribution. The Dice regret of sign decoding
+can approach one as the number of labels grows. In every dimension $d\ge 2$,
+two full-support laws can share the same optimal scores and have different unique
+Bayes actions. For additive costs we recover a square-root regret bound.
+\end{list}
+
+\section{A two-label counterexample}
+Suppose the first label is always present and the second occurs with probability
+$4/9$. Should a predictor include both labels? For the instance-wise Dice score
+($F_1$), the answer depends on the gain from including the second label when it
+is present and the loss from including it when it is absent. Here both changes
+have magnitude $1/3$, so predicting only the first label is optimal.
+
+Formally, write $\Y=2^{[d]}$ for the sets of labels, identify sets with their
+binary vectors, and define
+\[
+ D(A,Y)=\frac{2|A\cap Y|}{|A|+|Y|},\qquad D(\varnothing,\varnothing)=1,
+ \qquad L(A,Y)=1-D(A,Y).
+\]
+There is a single input. The outcome $Y$ equals $\pair{10}$ with probability
+$5/9$ and $\pair{11}$ with probability $4/9$. Table~\ref{tab:example} lists the
+expected score $u_A=\E D(A,Y)$ for every prediction $A$.
+
+\begin{center}
+\refstepcounter{table}\label{tab:example}
+{\small\textbf{Table \thetable.} Dice scores for the two possible outcomes and their expectation.\par}
+\vspace{5pt}
+\begin{tabular*}{.88\linewidth}{@{\extracolsep{\fill}}lccc@{}}
+\toprule
+Prediction $A$ & $D(A,\pair{10})$ & $D(A,\pair{11})$ & Expected Dice $u_A$ \\
+\midrule
+$\pair{00}$ & $0$   & $0$   & $0$ \\
+$\pair{01}$ & $0$   & $2/3$ & $8/27$ \\
+$\pair{10}$ & $1$   & $2/3$ & $\mathbf{23/27}$ \\
+$\pair{11}$ & $2/3$ & $1$   & $22/27$ \\
+\bottomrule
+\end{tabular*}
+\end{center}
+
+The logistic surrogates in \mmz{} and \mz{} make a different comparison.
+For the second label they pool the scores of \emph{all} predictions containing it
+and compare that total with the total for predictions omitting it. In this example,
+\[
+ \underbrace{u_{\pair{01}}+u_{\pair{11}}}_{30/27}
+ \;>\;\underbrace{u_{\pair{00}}+u_{\pair{10}}}_{23/27}
+ \qquad\text{even though}\qquad u_{\pair{11}}<u_{\pair{10}} .
+\]
+The contribution from $\pair{01}$ reverses the decision. Both surrogate minimizers
+therefore include the second label. Their excess surrogate risk is zero,
+while their excess Dice risk is $23/27-22/27=1/27$.
+
+\lead{Relation to prior work.}
+Waegeman et al.~\cite{waegeman} studied the regret of several approximate
+$F$-measure maximizers. Zhang et al.~\cite{zra} constructed calibrated convex
+surrogates using $d^2+1$ coordinates. Zhang~\cite{zhang} recently proved a
+quadratic lower bound on convex calibration dimension. We identify the
+information lost by these two logistic surrogates and exhibit the failure
+already at $d=2$.
+
+\newpage
+\section{What the logistic loss estimates}
+Fix an input and take all expectations conditionally on it. Let $L$ be a
+nonnegative cost on $\Y\times\Y$ and $C\ge\max_{A,Y}L(A,Y)$. For $h\in\R^d$,
+put $z_A=2\one_A-\one\in\{-1,1\}^d$, where $\one_A$ is the incidence vector
+of $A$. In the signed encoding of both papers the surrogate and prediction are
+\begin{equation}\label{eq:loss}
+ \ell_C(h,Y)=\sum_{A\in\Y}(C-L(A,Y))
+     \log\!\left(\sum_{B\in\Y}e^{(z_B-z_A)^\top h}\right),
+ \qquad \pred(h)=\{i:h_i\ge0\}.
+\end{equation}
+Taking $C=1$ gives \cite[Eq.~(17)]{mmz} for costs in $[0,1]$.
+Taking $C=S=\sum_{A,Y\in\Y}L(A,Y)$ gives the explicit logistic case
+($\tau=0$) following \cite[Eq.~(6)]{mz}. We use natural logarithms.
+
+Write $c_A=\E L(A,Y)$, $w_A=C-c_A$ and $W=\sum_A w_A$. For $W>0$ define
+\[
+ m_i=\frac{\sum_{A\ni i}w_A}{W},\qquad q_i=\frac{1}{1+e^{-2h_i}} .
+\]
+The vector $m$ contains the inclusion probabilities under the distribution
+$w_A/W$ on \emph{actions}. They need not equal the probabilities of observing
+the corresponding labels in $Y$.
+
+\begin{lemma}\label{lem:product}
+For $W>0$ the conditional surrogate regret is
+\begin{equation}\label{eq:kl}
+ \Delta_C(h):=\E\ell_C(h,Y)-\inf_{g\in\R^d}\E\ell_C(g,Y)
+   =W\sum_{i=1}^d\kl(m_i\,\|\,q_i),
+\end{equation}
+where $\kl$ denotes Bernoulli relative entropy. If every $m_i\in(0,1)$, the
+unique minimizer satisfies $q^*=m$, or $h_i^*=\tfrac12\log(m_i/(1-m_i))$.
+\end{lemma}
+\begin{proof}
+The logarithm in \eqref{eq:loss} equals $-\log s_h(A)$, where
+\begin{equation}\label{eq:product}
+ s_h(A)=\frac{e^{z_A^\top h}}{\prod_i(e^{h_i}+e^{-h_i})}
+      =\prod_{i\in A}q_i\prod_{i\notin A}(1-q_i).
+\end{equation}
+Thus $-\sum_A w_A\log s_h(A)$ equals
+$-W\sum_i[m_i\log q_i+(1-m_i)\log(1-q_i)]$. Subtracting the coordinatewise
+infima gives \eqref{eq:kl}, with endpoint infima taken by limits. Each term
+vanishes exactly when $q_i=m_i$.
+\end{proof}
+
+\begin{theorem}\label{thm:two}
+Let $\Pr(Y=\pair{10})=p$ and $\Pr(Y=\pair{11})=1-p$. For $1/2<p<3/4$
+and every $C\ge1$, the unique minimizer of the Dice surrogate predicts
+$\pair{11}$, while the unique Bayes action is $\pair{10}$. The excess Dice
+loss is $(2p-1)/3$.
+\end{theorem}
+\begin{proof}
+In the order $\pair{00},\pair{01},\pair{10},\pair{11}$, the expected scores are
+\[
+ (u_A)_A=\tfrac13(0,2-2p,2+p,3-p),\qquad w_A=C-1+u_A .
+\]
+Both marginals lie in $(0,1)$. The constant $C-1$ cancels when comparing
+opposite sides of a coordinate. Consequently
+$W(2m_1-1)=(3+2p)/3$ and $W(2m_2-1)=(3-4p)/3$ are both positive.
+Meanwhile $u_{\pair{10}}-u_{\pair{11}}=(2p-1)/3>0$ and the remaining
+scores are strictly smaller.
+\end{proof}
+
+At $p=5/9$, $27w=(0,8,23,22)+27(C-1)\one$. Summing the four diagonal
+and four nonzero off-diagonal entries of the Dice matrix gives
+$S=16-(4+4\cdot 2/3)=28/3$. Hence
+\begin{equation}\label{eq:exact}
+ q^*(1)=\left(\frac{45}{53},\frac{30}{53}\right),\qquad
+ q^*(S)=\left(\frac{495}{953},\frac{480}{953}\right).
+\end{equation}
+Both decisions are strict. The empty-set convention affects $S$ but leaves
+the prediction on this distribution unchanged.
+
+\newpage
+\section{Scope of the consistency claims}
+Take $\mathcal X=\{x_0\}$, $\mathcal F$ the class of all real functions on
+$\mathcal X$, and $\HH=\mathcal F^2$. The score vector can be any element
+of $\R^2$. This gives completeness and independent coordinate choice, including
+the symmetry required in \mz{}. For either loss $f$, let $R_f(h)=\E f(h,X,Y)$
+and $R_f^*=\inf_{h\in\HH}R_f(h)$, using $\pred(h)$ for the target action.
+The minimizability gap
+\[
+ M_f=R_f^*-\E_X\!\left[\inf_{g\in\HH}\E[f(g,X,Y)\mid X]\right]
+\]
+vanishes because $X$ is constant. The population target regret is therefore
+$\Delta_L(h)=c_{\pred(h)}-\min_A c_A$, and the surrogate regret is \eqref{eq:kl}.
+
+\lead{Consequences for the stated bounds.}
+For the logistic losses, Theorem~5.1 of \mmz{} and Theorem~3 of \mz{}
+specialize on this space to the respective inequalities
+\[
+ \Delta_L(h)\le 2\sqrt{\Delta_1(h)}
+ \qquad\text{and}\qquad
+ \Delta_L(h)\le 2\sqrt{S\,\Delta_S(h)} .
+\]
+At the corresponding minimizers in \eqref{eq:exact}, each right-hand side is
+zero and each left-hand side is $1/27$. This contradicts \cite[Eq.~(18)]{mmz}
+and the general-cost claim in \cite[Eq.~(7)]{mz} at $\tau=0$. Repeating
+the minimizer as a constant sequence also contradicts Bayes consistency in
+\cite[Cor.~5.2]{mmz} and \cite[Cor.~4]{mz}. The same example applies to
+the logarithmic case of \cite[Thm.~6.1 and Cor.~6.2]{mmz}.
+
+\lead{Why the proposed comparison fails.}
+The proofs in \cite[App.~B.3]{mmz} and \cite[App.~D.1]{mz} compare $s_h$
+to a vector that redistributes mass between the predicted and Bayes actions
+while fixing every other entry. Here these two actions are $\pair{11}$ and
+$\pair{10}$. Every feasible table must satisfy
+\[
+ s_{\pair{00}}s_{\pair{11}}=s_{\pair{01}}s_{\pair{10}}
+ \qquad\text{by \eqref{eq:product}}.
+\]
+Moving mass $\delta$ from $\pair{11}$ to $\pair{10}$ changes the left side
+minus the right side by $-\delta(s_{\pair{00}}+s_{\pair{01}})$.
+Both fixed entries are positive for finite scores. Only the unchanged table
+is feasible, so optimizing over these transfers need not bound the attainable
+surrogate improvement.
+
+\lead{A bound for additive costs.}
+Theorem~3 of \mz{} allows arbitrary nonnegative costs. The linearized
+population objective in \cite[Eq.~(4)]{mz} has the more restrictive
+additive form below, after a constant shift.
+
+\begin{proposition}\label{prop:add}
+If $0\le L(A,Y)\le C$ and $L(A,Y)=b(Y)+\sum_{i\in A}a_i(Y)$, then
+$\Delta_L(h)\le 2\sqrt{C\,\Delta_C(h)}$ for every $h\in\R^d$.
+\end{proposition}
+\begin{proof}
+If $W=0$, all actions tie. Otherwise, write $\alpha_i=\E a_i(Y)$.
+Pairing actions that differ only at $i$ gives
+$W(2m_i-1)=-2^{d-1}\alpha_i$.
+The Bayes rule includes $i$ when $\alpha_i<0$ and excludes it when
+$\alpha_i>0$. Each wrong decision costs $|\alpha_i|$ and satisfies
+$|2m_i-1|\le2|q_i-m_i|$. By Cauchy--Schwarz and Pinsker's inequality
+$\kl(m\|q)\ge2(m-q)^2$,
+\[
+ \Delta_L(h)\le \frac{2W}{2^{d-1}}\sum_i|q_i-m_i|
+ \le\frac{\sqrt{2dW}}{2^{d-1}}\sqrt{\Delta_C(h)}
+ \le 2\sqrt{C\,\Delta_C(h)},
+\]
+since $W\le2^d C$ and $2d\le2^d$.
+\end{proof}
+For classes realizing every score vector at each input, taking expectations
+and applying Jensen's inequality recovers the bound with both minimizability
+gaps. This covers normalized Hamming loss and the shifted costs of
+\cite[Eq.~(4)]{mz}. Theorem~\ref{thm:two} concerns the expectation of a per-instance
+ratio. Its conclusion does not extend to the algorithms in \mz{} that optimize
+a ratio of population expectations.
+
+\newpage
+\section{Dice regret can approach one}
+The two outcomes in Section~1 have a natural extension. With probability
+$1-t$ only label $1$ is present, and with probability $t$ all $d$ labels are
+present. Every outcome is nonempty. As $d$ grows, a small probability of the
+second outcome suffices to make the surrogate predict all labels.
+
+\begin{theorem}\label{thm:large}
+For $d\ge 2$ and $C\ge1$, there is a threshold $t_d<1/2$ such that, whenever
+$t_d<t<1/2$, the unique minimizer of \eqref{eq:loss} for Dice predicts $[d]$,
+the unique Bayes action is $\{1\}$, and
+\begin{equation}\label{eq:gap}
+ \Delta_L(h^*)=(1-2t)\frac{d-1}{d+1}.
+\end{equation}
+In particular, $t=8/(d+7)$ gives regret tending to one as $d\to\infty$.
+\end{theorem}
+\begin{proof}
+For any prediction size $k\ge1$, an optimal set of that size must contain
+label $1$. Its expected score is $f(k)=2(1-t)/(k+1)+2tk/(d+k)$. For $k>1$,
+\[
+ f(1)-f(k)=(k-1)\left(\frac{1-t}{k+1}
+                       -\frac{2dt}{(d+1)(d+k)}\right)>0
+\]
+when $t<1/2$, since $(d+1)(d+k)-2d(k+1)=(d-1)(d-k)\ge0$.
+The empty action scores zero, and $f(1)-f(d)$ gives \eqref{eq:gap}.
+
+By Lemma~\ref{lem:product}, the sign of $2m_i-1$ is the sign of
+$\E_R[u_{R\cup\{i\}}-u_R]$, with $R$ uniform over subsets of
+$[d]\setminus\{i\}$. Indeed, pairing the two actions for every $R$ cancels
+$C-1$. All marginals are interior for $0<t<1$, and including label $1$
+always improves the score. For $i\ne1$, put $K=|R|\sim\mathrm{Bin}(d-1,1/2)$.
+The mean change is $tB_d-(1-t)A_d$, where
+\begin{equation}\label{eq:cut}
+ A_d=\E\frac{2K}{(d-1)(K+1)(K+2)},\qquad
+ B_d=\E\frac{2d}{(d+K)(d+K+1)},\qquad t_d=\frac{A_d}{A_d+B_d}.
+\end{equation}
+For the singleton outcome the penalty occurs only if $1\in R$, which has
+conditional probability $K/(d-1)$. For the full outcome the gain depends
+only on $K$. Thus all other labels enter together when $t>t_d$.
+
+Now $B_d>1/(2d)$ and $A_d\le1/[3(d-1)]$ since $6K\le(K+1)(K+2)$ for
+integer $K$. Hence $A_d<B_d$ for $d\ge3$, and direct evaluation gives
+$t_2=1/4$. Finally, the binomial identity
+$\E[1/(K+1)]=(2-2^{1-d})/d$ gives
+$A_d<4/[d(d-1)]$, so $t_d<8/(d+7)$. For $d>9$ this choice of $t$ lies
+below $1/2$, and the result follows from \eqref{eq:gap}.
+\end{proof}
+
+\begin{center}
+\refstepcounter{figure}\label{fig:threshold}
+\begin{tikzpicture}[x=1.44cm,y=5.1cm,font=\small\sffamily]
+  \def\cuts{(0,.25) (1,.2859680) (2,.2571466) (3,.1835266) (4,.1121026)
+            (5,.0625173) (6,.0331114) (7,.0170539) (8,.0086563)}
+  \fill[blue!10] (0,.5) -- (8,.5) -- (8,.0086563) -- (7,.0170539) --
+    (6,.0331114) -- (5,.0625173) -- (4,.1121026) -- (3,.1835266) --
+    (2,.2571466) -- (1,.2859680) -- (0,.25) -- cycle;
+  \draw[rulegray] (0,.55) -- (0,0) -- (8,0);
+  \foreach \x/\d in {0/2,1/4,2/8,3/16,4/32,5/64,6/128,7/256,8/512}{
+      \draw[rulegray] (\x,0) -- ++(0,-.013) node[below,text=black] {\d};}
+  \foreach \y/\p in {0/0,.25/{1/4},.50/{1/2}}{
+      \draw[rulegray] (0,\y) -- ++(-.055,0) node[left,text=black] {$\p$};}
+  \draw[ink,semithick,dashed] (0,.5) -- (8,.5);
+  \draw[blue,line width=1.05pt] plot[mark=*,mark size=1.8pt] coordinates {\cuts};
+  \node[anchor=south east,text=ink] at (8,.5) {Bayes tie at $t=1/2$};
+  \node[text=ink] at (4.4,.395) {Bayes predicts $\{1\}$ and sign decoding predicts $[d]$};
+  \fill[ink] (0,{4/9}) ++(-1.9pt,-1.9pt) rectangle ++(3.8pt,3.8pt);
+  \node[anchor=west,text=ink,font=\footnotesize\sffamily] at (.03,.441) {Table \ref{tab:example}};
+  \node[blue] at (2.1,.135) {Sign threshold $t_d$};
+  \node[anchor=west] at (8.08,0) {$d$};
+  \node[anchor=east] at (-.52,.41) {$t$};
+\end{tikzpicture}\par
+\begin{minipage}{.94\linewidth}
+\small\textbf{Figure \thefigure.}
+The shaded interval marks disagreement for each displayed label count.
+Dots show \eqref{eq:cut} at powers of two, joined as a visual guide.
+The example in Table~\ref{tab:example} has $d=2$ and $t=4/9$.
+\end{minipage}
+\end{center}
+
+\section{Can a different decoder recover the Bayes action?}
+In the order $\pair{00},\pair{01},\pair{10},\pair{11}$, consider the distributions
+\[
+ p=\tfrac1{28}(2,3,14,9),\qquad p'=\tfrac1{36}(2,9,22,3).
+\]
+Their expected Dice scores are proportional to $(6,27,60,61)$ and
+$(6,33,72,71)$, respectively. Their Bayes actions are $\pair{11}$ and
+$\pair{10}$, yet at $C=1$ both have $q^*=(11/14,8/14)$. Even a decoder
+that processes the scores jointly must fail on one of the two laws.
+
+\newpage
+\begin{theorem}\label{thm:link}
+For each $d\ge2$ and each fixed $C\ge1$, there exist two full-support
+distributions on $\Y$ whose Dice surrogates \eqref{eq:loss} have the same
+unique finite minimizer but whose unique Dice-optimal predictions differ.
+\end{theorem}
+\begin{proof}
+Let $M_{A,Y}=D(A,Y)+C-1$. For any positive vector $p$ of outcome masses,
+normalizing $p$ scales $Mp$ by a common positive factor. Thus $Mp$ determines
+both the Bayes actions (its maxima) and the optimal scores (its normalized
+inclusion marginals). We construct a perturbation of $Mp$ that preserves the
+latter while changing the former.
+
+For $k=0,\ldots,d$, let $r_A$ be constant on each layer $|A|=k$, distributing
+total mass $1,-2,1$ on layers $0,1,2$ respectively and zero elsewhere. Then
+\[
+ \sum_A r_A=0,\qquad
+ \sum_{A\ni i}r_A=-\frac2d+\frac{d-1}{\binom d2}=0 .
+\]
+To see that $r=Mv$ for some $v$, restrict $M$ to the subspace of vectors
+constant on sets of equal size. Permutation symmetry preserves this subspace.
+On it, $M$ is positive definite. Indeed, the integral representation of the
+Dice kernel (cf.~\cite[Lemma~4.2]{zhang}) gives
+\[
+ v^\top Mv=v_\varnothing^2+(C-1)\Big(\sum_A v_A\Big)^2
+ +2\sum_{i=1}^d\int_0^1 x\Big(\sum_{A\ni i}v_A x^{|A|-1}\Big)^2\,\dd x .
+\]
+Expanding the squares gives the denominator $|A|+|Y|$. If this expression is
+zero, $v_\varnothing=0$ and each polynomial vanishes. Its coefficient of
+$x^{k-1}$ is $\binom{d-1}{k-1}$ times the common value at size $k$.
+Thus $v=0$, proving invertibility on the subspace containing $r$.
+
+Let $a=\{1\}$ and $b=\{1,2\}$. The equal mixture of outcomes $a,b$ has
+exactly these two Bayes actions, each scoring $5/6$. Any extra label strictly
+reduces a positive score, and the other subsets of $b$ score less. Mix in
+a small positive amount of the uniform law and adjust the masses of $a,b$
+to restore their tie. This is possible because moving mass $\eta$ from $b$
+to $a$ increases $u_a-u_b$ by $2\eta/3$. By continuity the strict gaps
+persist, giving a full-support law $p$.
+
+Normalize $p+\eps v$ and $p-\eps v$ separately. For sufficiently small
+$\eps>0$ both remain positive. Their unnormalized weights $Mp\pm\eps r$
+have identical totals and inclusion sums, yet $r_a<0<r_b$ breaks the tie
+in opposite directions. All weights are positive, so Lemma~\ref{lem:product}
+gives the same unique finite minimizer for both laws.
+\end{proof}
+
+\noindent
+Thus the optimal scores alone cannot determine a Dice-optimal action. This
+obstruction applies to every fixed decoder, even when it knows $C$ and $d$.
+
+\medskip\small
+\noindent\textbf{Reproducibility.} The accompanying \texttt{verify.py} checks
+the examples and the values in Figure~\ref{fig:threshold} using rational arithmetic.
+It also constructs the pairs in Theorem~\ref{thm:link} for $d=2,\ldots,6$.
+
+\smallskip
+\noindent\textbf{Use of AI.} OpenAI Codex helped derive the extensions of the
+two-label example, develop the proofs, draft the manuscript and write the
+verification script.
+
+\begin{thebibliography}{5}
+\setlength{\itemsep}{2pt}\setlength{\parskip}{0pt}
+\bibitem{mmz}
+A.~Mao, M.~Mohri and Y.~Zhong.
+\href{https://proceedings.neurips.cc/paper_files/paper/2024/hash/04ad66d02234541aac5143de7876e880-Abstract-Conference.html}{Multi-label learning with stronger consistency guarantees}.
+\emph{NeurIPS} 37, 2378--2406, 2024.
+\bibitem{mz}
+M.~Mohri and Y.~Zhong.
+Principled algorithms for optimizing generalized metrics in multi-label learning.
+\href{https://arxiv.org/abs/2605.28767v1}{arXiv:2605.28767v1}, 2026.
+\bibitem{waegeman}
+W.~Waegeman, K.~Dembczy\'nski, A.~Jachnik, W.~Cheng and E.~H\"ullermeier.
+\href{https://www.jmlr.org/papers/v15/waegeman14a.html}{On the Bayes-optimality of $F$-measure maximizers}.
+\emph{JMLR} 15, 3513--3568, 2014.
+\bibitem{zra}
+M.~Zhang, H.~G.~Ramaswamy and S.~Agarwal.
+\href{https://proceedings.mlr.press/v119/zhang20w.html}{Convex calibrated surrogates for the multi-label $F$-measure}.
+\emph{ICML}, PMLR 119, 11246--11255, 2020.
+\bibitem{zhang}
+M.~Zhang.
+Exact rank and convex calibration dimension lower bounds for the multi-label $F_1$ loss.
+\href{https://arxiv.org/abs/2608.08399v1}{arXiv:2608.08399v1}, 2026.
+\end{thebibliography}
+\end{document}
